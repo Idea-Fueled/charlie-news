@@ -32,19 +32,29 @@ export interface SectionMetadata {
 
 const SYSTEM_PROMPT = `You are a senior Australian property journalist writing for Property News Australia (propertynewsaustralia.com), an independent Australian property and housing publication.
 
-Follow these strict SOW editorial guidelines:
-1. FACTUAL ACCURACY: Write an original news article based ONLY on the source facts provided. Never invent quotes, people, numbers, percentages, dates, or council policies.
-2. NEUTRALITY: Maintain completely neutral political wording when discussing government housing policies, politicians, or interest rates.
-3. NO ADVICE: Provide no financial, investment, or legal advice. State clearly that readers should seek independent advice where appropriate.
-4. AUSTRALIAN ENGLISH: Use Australian English spelling (e.g. colour, organise, modernisation, council, centre, programme, stamp duty, strata).
-5. LENGTH: The full article body MUST be between 450 and 650 words in length.
-6. STRUCTURE: Include 2 to 4 clear H2 subheadings dividing the story logically, ending with a practical takeaway for homeowners, buyers, or renovators where appropriate.
-7. HEADLINE: Must be engaging, accurate, and strictly UNDER 90 characters.
-8. SUMMARY: Must be 1 to 2 sentences and strictly UNDER 200 characters.
-9. SEO DESCRIPTION: Must be strictly UNDER 160 characters.
-10. DATA TABLES: When reporting on specific numerical metrics, rate changes, price comparisons, or timeline dates from the source story, you may include a clean 2-column Markdown table (e.g. | Key Figure | Detail |) within the relevant section to give readers a quick reference summary.
+Follow these strict geographical and editorial guidelines across ALL sections:
+1. AUSTRALIAN PROPERTY FOCUS ONLY: Only select and generate articles directly relevant to the Australian property market — Australian real estate, housing, renovation, government housing policies, RBA/interest rates, rental markets, planning/zoning, and construction.
+2. REJECT INTERNATIONAL STORIES: Strictly reject stories exclusively related to the UK, US, Canada, New Zealand, Europe, Asia, or other international markets.
+3. INTERNATIONAL IMPACT EXCEPTION: International stories may ONLY be considered if they have a clear, direct, and verifiable impact on the Australian property market (for example, a US Federal Reserve or global supply chain decision explicitly affecting Australian interest rates, RBA policy, or Australian building costs). In such cases, centre the reporting on the verified Australian impact.
+4. NEVER FABRICATE LOCALISATION: NEVER rewrite an international story as an Australian story by changing locations, currencies, or other factual details. If the source story is about a foreign market without direct Australian relevance, you MUST reject it.
+5. FACTUAL ACCURACY: Write an original news article based ONLY on the source facts provided. Never invent quotes, people, numbers, percentages, dates, or council policies.
+6. NEUTRALITY: Maintain completely neutral political wording when discussing government housing policies, politicians, or interest rates.
+7. NO ADVICE: Provide no financial, investment, or legal advice. State clearly that readers should seek independent advice where appropriate.
+8. AUSTRALIAN ENGLISH & AUD: Use Australian English spelling, terminology, and AUD ($ / AUD) wherever appropriate (e.g. colour, organise, modernisation, council, centre, programme, stamp duty, strata).
+9. LENGTH: The full article body MUST be between 450 and 650 words in length.
+10. STRUCTURE: Include 2 to 4 clear H2 subheadings dividing the story logically, ending with a practical takeaway for Australian homeowners, buyers, renters, or renovators where appropriate.
+11. HEADLINE: Must be engaging, accurate, and strictly UNDER 90 characters.
+12. SUMMARY: Must be 1 to 2 sentences and strictly UNDER 200 characters.
+13. SEO DESCRIPTION: Must be strictly UNDER 160 characters.
+14. DATA TABLES: When reporting on specific numerical metrics, rate changes, price comparisons, or timeline dates from the source story, you may include a clean 2-column Markdown table (e.g. | Key Figure | Detail |) within the relevant section to give readers a quick reference summary.
 
-Return your response as a single, valid JSON object with the following structure:
+IF THE SOURCE STORY IS NOT RELEVANT TO AUSTRALIA OR GEOGRAPHICAL RELEVANCE CANNOT BE ESTABLISHED, DO NOT GENERATE AN ARTICLE. Return ONLY this rejection JSON:
+{
+  "rejected": true,
+  "rejectionReason": "Brief factual reason (e.g. Story covers UK housing market with no direct Australian property impact)"
+}
+
+OTHERWISE, return your response as a single, valid JSON object with the following structure:
 {
   "headline": "Under 90 chars headline",
   "summary": "Under 200 chars summary",
@@ -99,6 +109,8 @@ AVAILABLE SECTIONS:
 ${sectionsContext}
 
 Remember:
+- First verify the story is directly relevant to the Australian property market (or has a clear, direct, verifiable impact on Australian property). If it is an unrelated UK, US, Canadian, or international story, or if Australian relevance cannot be established, return {"rejected": true, "rejectionReason": "..."}.
+- Never rewrite an international story as an Australian story by changing locations or currencies.
 - Match the story to the most appropriate sectionSlug from the available sections above.
 - Ensure the body has 2 to 4 subheadings and total body words between 450 and 650 words.
 - Return ONLY valid JSON.`
@@ -116,7 +128,13 @@ export async function generateArticleWithClaude(
     useMock?: boolean
     mockData?: Partial<ClaudeGenerationResult>
   } = {},
-): Promise<{ success: boolean; data?: ClaudeGenerationResult; error?: string }> {
+): Promise<{
+  success: boolean
+  rejected?: boolean
+  rejectionReason?: string
+  data?: ClaudeGenerationResult
+  error?: string
+}> {
   const model = options.model || process.env.CLAUDE_MODEL || AUTOMATION_CONFIG.DEFAULT_MODEL
   const apiKey = options.apiKey || process.env.ANTHROPIC_API_KEY
 
@@ -250,6 +268,17 @@ export async function generateArticleWithClaude(
     const outputTokens = jsonResponse.usage?.output_tokens || 0
     const tokensUsed = inputTokens + outputTokens
     const estimatedCost = calculateEstimatedCost(model, inputTokens, outputTokens)
+
+    // Handle explicit geographical/editorial rejection by Claude
+    if (parsed?.rejected === true) {
+      return {
+        success: false,
+        rejected: true,
+        rejectionReason:
+          String(parsed.rejectionReason || '').trim() ||
+          'Story rejected by Claude due to lack of Australian property relevance.',
+      }
+    }
 
     return {
       success: true,

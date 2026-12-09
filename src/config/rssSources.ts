@@ -11,6 +11,7 @@
 
 export type SectionCategory = 'Renovation' | 'Politics'
 export type RssFeedStatus = 'Verified' | 'Not available' | 'Inactive / Unusable'
+export type RssGeoFocus = 'au_primary' | 'mixed_au_intl' | 'intl_primary'
 
 export interface ClientRssSource {
   id: number
@@ -19,6 +20,7 @@ export interface ClientRssSource {
   websiteUrl: string
   rssUrl: string | null
   status: RssFeedStatus
+  geoFocus?: RssGeoFocus
   notes?: string
 }
 
@@ -33,7 +35,8 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://www.realestate.com.au/news/',
     rssUrl: 'https://www.realestate.com.au/news/feed/',
     status: 'Verified',
-    notes: 'Active RSS 2.0 feed (~50 items). Shared source across Renovation and Politics.',
+    geoFocus: 'mixed_au_intl',
+    notes: 'Active RSS 2.0 feed (~50 items). Shared source across Renovation and Politics. Includes occasional international celebrity/luxury property stories that require per-story geo-filtering.',
   },
   {
     id: 2,
@@ -42,7 +45,8 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://www.realestate.com.au/lifestyle/',
     rssUrl: 'https://www.realestate.com.au/lifestyle/feed/',
     status: 'Verified',
-    notes: 'Active RSS 2.0 feed (~50 items). Focuses on residential lifestyle and renovation.',
+    geoFocus: 'mixed_au_intl',
+    notes: 'Active RSS 2.0 feed (~50 items). Focuses on residential lifestyle and renovation; includes occasional international home tours requiring per-story geo-filtering.',
   },
   {
     id: 3,
@@ -123,7 +127,8 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://www.homestolove.com.au/',
     rssUrl: 'https://www.homestolove.com.au/feed/',
     status: 'Verified',
-    notes: 'Active RSS 2.0 feed (~30 items). Published by Are Media.',
+    geoFocus: 'mixed_au_intl',
+    notes: 'Active RSS 2.0 feed (~30 items). Published by Are Media; includes occasional international home tours requiring per-story geo-filtering.',
   },
   {
     id: 12,
@@ -141,6 +146,7 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://build.com.au/',
     rssUrl: 'https://build.com.au/feed',
     status: 'Verified',
+    geoFocus: 'au_primary',
     notes: 'Active RSS 2.0 feed (~10 items). Verified from HTML alternate link.',
   },
   {
@@ -150,6 +156,7 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://thedesignfiles.net/',
     rssUrl: 'https://thedesignfiles.net/feed/',
     status: 'Verified',
+    geoFocus: 'au_primary',
     notes: 'Active RSS 2.0 feed (~10 items). Covers Australian residential design and renovation.',
   },
 
@@ -163,7 +170,8 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://www.abc.net.au/news/business',
     rssUrl: 'https://www.abc.net.au/news/feed/46182/rss.xml',
     status: 'Verified',
-    notes: 'Official ABC News Business RSS feed. Covers economic policy, rates, and business news.',
+    geoFocus: 'mixed_au_intl',
+    notes: 'Official ABC News Business RSS feed. Covers Australian and global economic policy, rates, and business news; requires per-story geo-filtering.',
   },
   {
     id: 16,
@@ -172,6 +180,7 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://www.theguardian.com/australia-news/housing',
     rssUrl: 'https://www.theguardian.com/australia-news/housing/rss',
     status: 'Verified',
+    geoFocus: 'au_primary',
     notes: 'Official Guardian Australia Housing RSS feed (~20 items). Covers national housing policy.',
   },
   {
@@ -190,7 +199,8 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://www.realestate.com.au/news/',
     rssUrl: 'https://www.realestate.com.au/news/feed/',
     status: 'Verified',
-    notes: 'Same website as #1. Active RSS 2.0 feed (~50 items). Covers housing market policy & data.',
+    geoFocus: 'mixed_au_intl',
+    notes: 'Same website as #1. Active RSS 2.0 feed (~50 items). Covers housing market policy & data; requires per-story geo-filtering.',
   },
   {
     id: 19,
@@ -208,6 +218,7 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://www.smh.com.au/property',
     rssUrl: 'https://www.smh.com.au/rss/property.xml',
     status: 'Verified',
+    geoFocus: 'au_primary',
     notes: 'Official Sydney Morning Herald Property RSS feed (~20 items). Covers planning and policy.',
   },
   {
@@ -217,6 +228,7 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://www.theage.com.au/property',
     rssUrl: 'https://www.theage.com.au/rss/property.xml',
     status: 'Verified',
+    geoFocus: 'au_primary',
     notes: 'Official The Age Property RSS feed (~20 items). Covers Victorian housing policy and market data.',
   },
   {
@@ -226,7 +238,8 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://www.afr.com/property',
     rssUrl: 'https://www.afr.com/rss/property.xml',
     status: 'Verified',
-    notes: 'Official Australian Financial Review Property RSS feed (~20 items). Covers commercial and residential policy.',
+    geoFocus: 'mixed_au_intl',
+    notes: 'Official Australian Financial Review Property RSS feed (~20 items). Covers Australian and global commercial/residential property; requires per-story geo-filtering.',
   },
   {
     id: 23,
@@ -244,6 +257,7 @@ export const CLIENT_NEWS_SOURCES: ClientRssSource[] = [
     websiteUrl: 'https://www.rba.gov.au/media-releases/',
     rssUrl: 'https://www.rba.gov.au/rss/rss-cb-media-releases.xml',
     status: 'Verified',
+    geoFocus: 'au_primary',
     notes: 'Official Reserve Bank of Australia Media Releases RSS feed. Cash rate decisions and policy statements.',
   },
   {
@@ -307,17 +321,26 @@ export function getVerifiedRssSources(): VerifiedClientRssSource[] {
 }
 
 /**
- * Returns deduplicated list of verified RSS feed URLs, optionally filtered by section
+ * Returns deduplicated list of verified RSS feed URLs, optionally filtered by section.
+ * Prioritises Australian-primary sources over mixed Australian/international sources
+ * and excludes any predominantly international-only feeds.
  */
 export function getVerifiedFeedUrls(section?: SectionCategory): string[] {
-  let sources = getVerifiedRssSources()
+  let sources = getVerifiedRssSources().filter((s) => s.geoFocus !== 'intl_primary')
   if (section) {
     sources = sources.filter((s) => s.section === section)
   }
 
+  // Prioritise au_primary sources before mixed_au_intl sources
+  const prioritized = [...sources].sort((a, b) => {
+    const rankA = a.geoFocus === 'au_primary' ? 0 : 1
+    const rankB = b.geoFocus === 'au_primary' ? 0 : 1
+    return rankA - rankB
+  })
+
   // Deduplicate URLs (e.g. Realestate.com.au News appears in both Renovation and Politics)
   const uniqueUrls = new Set<string>()
-  for (const s of sources) {
+  for (const s of prioritized) {
     uniqueUrls.add(s.rssUrl)
   }
   return Array.from(uniqueUrls)

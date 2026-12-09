@@ -19,6 +19,10 @@ import {
   ClaudeGenerationResult,
 } from './claude'
 import { validateArticleDraft } from './validation'
+import {
+  validateSourceStoryGeography,
+  validateGeneratedArticleGeography,
+} from './geoFilter'
 import { buildLexicalBody } from './lexical'
 import { acquireRunLock, releaseRunLock } from './runLock'
 import { resolveArticlePhoto, PhotoSearchOptions } from './photos'
@@ -40,6 +44,7 @@ export interface AutomationExecutionReport {
   draftsCreated: number
   photosAssigned: number
   draftIds: (string | number)[]
+  skippedStories?: Array<{ title: string; sourceName: string; reason: string }>
   errors: string[]
   tokensUsed: number
   estimatedCost: number
@@ -86,6 +91,8 @@ export async function runClaudeAutomation(
 ): Promise<AutomationExecutionReport> {
   const runStartTime = Date.now()
   const errorLogs: string[] = []
+  const skippedLogs: string[] = []
+  const skippedStories: Array<{ title: string; sourceName: string; reason: string }> = []
   let storiesChecked = 0
   let draftsCreated = 0
   let photosAssigned = 0
@@ -231,28 +238,67 @@ export async function runClaudeAutomation(
     // 5. Filter Stories using 14-Day Duplicate Protection (batch pre-cached in memory)
     const dupStartTime = Date.now()
     const dupChecker = await createDuplicateChecker(payload)
-    const eligibleStories: RawRssStory[] = []
+    const nonDuplicateStories: RawRssStory[] = []
     for (const story of rawStories) {
       const dupCheck = dupChecker.isDuplicate(story.link, story.title)
       if (dupCheck.isDuplicate) {
         // Skipped as duplicate
         continue
       }
-      eligibleStories.push(story)
+      nonDuplicateStories.push(story)
     }
 
     const dupDuration = Date.now() - dupStartTime
     console.log(
-      `[Claude Automation] Duplicate check duration: ${dupDuration}ms (${rawStories.length} stories evaluated, ${eligibleStories.length} eligible, ${rawStories.length - eligibleStories.length} duplicates filtered)`,
+      `[Claude Automation] Duplicate check duration: ${dupDuration}ms (${rawStories.length} stories evaluated, ${nonDuplicateStories.length} non-duplicate, ${rawStories.length - nonDuplicateStories.length} duplicates filtered)`,
     )
 
-    // 6. Limit processing to SOW max 2 drafts per run
-    const selectedStories = eligibleStories.slice(0, AUTOMATION_CONFIG.MAX_DRAFTS_PER_RUN)
+    // 5.5 Pre-Generation Geographical Validation (Australia-only property focus)
+    const auDirectStories: RawRssStory[] = []
+    const auImpactStories: RawRssStory[] = []
+    for (const story of nonDuplicateStories) {
+      const geoCheck = validateSourceStoryGeography(story)
+      if (!geoCheck.isEligible) {
+        skippedStories.push({
+          title: story.title,
+          sourceName: story.sourceName,
+          reason: geoCheck.reason,
+        })
+        skippedLogs.push(
+          `[Geo Filter] Skipped "${story.title}" (${story.sourceName}): ${geoCheck.reason}`,
+        )
+        continue
+      }
+
+      if (geoCheck.primaryLocation === 'Australia') {
+        auDirectStories.push(story)
+      } else {
+        auImpactStories.push(story)
+      }
+    }
+
+    // Prioritise directly Australian stories ahead of international stories with AU impact
+    const eligibleStories: RawRssStory[] = [...auDirectStories, ...auImpactStories]
+    console.log(
+      `[Claude Automation] Geo-validation complete: ${eligibleStories.length} Australian-eligible (${auDirectStories.length} direct AU, ${auImpactStories.length} AU-impact), ${skippedStories.length} skipped as non-Australian/unclear.`,
+    )
+
+    // 6. Process eligible stories up to SOW max 2 drafts per run
+    // Allow extra attempts in case Claude rejects a borderline story, but never exceed MAX_DRAFTS_PER_RUN saved drafts
+    const maxAttempts = Math.min(
+      eligibleStories.length,
+      AUTOMATION_CONFIG.MAX_DRAFTS_PER_RUN * 3,
+    )
+    const selectedStories = eligibleStories.slice(0, maxAttempts)
 
     // 7. Process Selected Stories with Claude
     for (let i = 0; i < selectedStories.length; i++) {
+      if (draftsCreated >= AUTOMATION_CONFIG.MAX_DRAFTS_PER_RUN) {
+        break
+      }
+
       const story = selectedStories[i]
-      const storyLabel = `draft ${i + 1}/${selectedStories.length}`
+      const storyLabel = `candidate ${i + 1}/${selectedStories.length} (drafts so far: ${draftsCreated}/${AUTOMATION_CONFIG.MAX_DRAFTS_PER_RUN})`
 
       const claudeStartTime = Date.now()
       const claudeRes = await generateArticleWithClaude(story, activeSections, {
@@ -263,6 +309,21 @@ export async function runClaudeAutomation(
       console.log(
         `[Claude Automation] Claude request duration: ${claudeDuration}ms for ${storyLabel}`,
       )
+
+      if (claudeRes.rejected) {
+        const reason =
+          claudeRes.rejectionReason ||
+          'Rejected by Claude as not directly relevant to Australian property.'
+        skippedStories.push({
+          title: story.title,
+          sourceName: story.sourceName,
+          reason,
+        })
+        skippedLogs.push(
+          `[Claude Geo Reject] Skipped "${story.title}" (${story.sourceName}): ${reason}`,
+        )
+        continue
+      }
 
       if (!claudeRes.success || !claudeRes.data) {
         errorLogs.push(
@@ -310,6 +371,26 @@ export async function runClaudeAutomation(
       if (!validation.isValid) {
         errorLogs.push(
           `Validation failed for "${generated.headline}": ${validation.errors.join('; ')}`,
+        )
+        continue
+      }
+
+      // 8.5 Final Post-Generation Geographical Relevance Check before saving to Review Queue
+      const finalGeoCheck = validateGeneratedArticleGeography({
+        headline: generated.headline,
+        summary: generated.summary,
+        seoDescription: generated.seoDescription,
+        sections: generated.sections,
+      })
+
+      if (!finalGeoCheck.isEligible) {
+        skippedStories.push({
+          title: generated.headline,
+          sourceName: story.sourceName,
+          reason: finalGeoCheck.reason,
+        })
+        skippedLogs.push(
+          `[Post-Gen Geo Check] Rejected "${generated.headline}" (${story.sourceName}): ${finalGeoCheck.reason}`,
         )
         continue
       }
@@ -412,12 +493,14 @@ export async function runClaudeAutomation(
       `[Claude Automation] Total duration: ${totalDuration}ms (result: ${runResult}, drafts: ${draftsCreated})`,
     )
 
+    const combinedRunLogs = [...errorLogs, ...skippedLogs]
+
     // 12. Finalize Run Record and Release Lock
     await releaseRunLock(payload, runId, {
       result: runResult,
       storiesChecked,
       draftsCreated,
-      errors: errorLogs.length > 0 ? errorLogs.join('\n') : undefined,
+      errors: combinedRunLogs.length > 0 ? combinedRunLogs.join('\n') : undefined,
       tokensUsed: totalTokensUsed,
       estimatedCost: totalEstimatedCost,
     })
@@ -430,10 +513,11 @@ export async function runClaudeAutomation(
       draftsCreated,
       photosAssigned,
       draftIds,
+      skippedStories,
       errors: errorLogs,
       tokensUsed: totalTokensUsed,
       estimatedCost: totalEstimatedCost,
-      message: `Automation finished with result "${runResult}". Created ${draftsCreated} draft(s) (${photosAssigned} with photo) from ${storiesChecked} stories evaluated.`,
+      message: `Automation finished with result "${runResult}". Created ${draftsCreated} draft(s) (${photosAssigned} with photo) from ${storiesChecked} stories evaluated (${skippedStories.length} skipped by geo-filter).`,
     }
   } catch (err: any) {
     const fatalMsg = `Unhandled automation failure: ${err.message || String(err)}`
