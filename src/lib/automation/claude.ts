@@ -280,6 +280,63 @@ export async function generateArticleWithClaude(
       }
     }
 
+    // Validate required structured response shape before returning
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {
+        success: false,
+        error: 'Claude API returned malformed response: expected a JSON object.',
+      }
+    }
+
+    if (!Array.isArray(parsed.sections) || parsed.sections.length === 0) {
+      return {
+        success: false,
+        error: 'Claude API returned malformed response: missing or empty sections array.',
+      }
+    }
+
+    const normalizedSections: ArticleSectionContent[] = []
+    for (let idx = 0; idx < parsed.sections.length; idx++) {
+      const sec = parsed.sections[idx]
+      if (!sec || typeof sec !== 'object') {
+        return {
+          success: false,
+          error: `Claude API returned malformed section at index ${idx}.`,
+        }
+      }
+
+      if (!Array.isArray(sec.paragraphs)) {
+        return {
+          success: false,
+          error: `Claude API returned section "${sec.heading || idx}" with missing or non-array paragraphs.`,
+        }
+      }
+
+      const normalizedSec: ArticleSectionContent = {
+        heading: typeof sec.heading === 'string' ? sec.heading.trim() : '',
+        paragraphs: sec.paragraphs.map((p: any) => String(p ?? '').trim()).filter(Boolean),
+      }
+
+      if (sec.table !== undefined && sec.table !== null) {
+        if (!Array.isArray(sec.table?.rows)) {
+          return {
+            success: false,
+            error: `Claude API returned malformed table structure in section "${normalizedSec.heading || idx}".`,
+          }
+        }
+        normalizedSec.table = {
+          rows: sec.table.rows
+            .filter((r: any) => r != null && (Array.isArray(r.cells) || Array.isArray(r)))
+            .map((r: any) => ({
+              cells: (Array.isArray(r.cells) ? r.cells : r).map((c: any) => String(c ?? '').trim()),
+              isHeader: Boolean(r.isHeader),
+            })),
+        }
+      }
+
+      normalizedSections.push(normalizedSec)
+    }
+
     return {
       success: true,
       data: {
@@ -287,7 +344,7 @@ export async function generateArticleWithClaude(
         summary: String(parsed.summary || '').trim(),
         seoDescription: String(parsed.seoDescription || '').trim(),
         sectionSlug: String(parsed.sectionSlug || activeSections[0]?.slug || 'property').trim(),
-        sections: Array.isArray(parsed.sections) ? parsed.sections : [],
+        sections: normalizedSections,
         photoSearchWords: String(parsed.photoSearchWords || '').trim(),
         imageAlt: String(parsed.imageAlt || '').trim(),
         aiNote: String(parsed.aiNote || '').trim(),

@@ -6,6 +6,8 @@ import {
 import { getVerifiedFeedUrls, getVerifiedRssSources } from '@/config/rssSources'
 import { runClaudeAutomation } from '@/lib/automation/orchestrator'
 import { parseAutomationRunLogs } from '@/lib/automation/runLogs'
+import { buildLexicalBody } from '@/lib/automation/lexical'
+import { generateArticleWithClaude } from '@/lib/automation/claude'
 import type { RawRssStory } from '@/lib/automation/rss'
 
 function makeStory(overrides: Partial<RawRssStory>): RawRssStory {
@@ -21,7 +23,10 @@ function makeStory(overrides: Partial<RawRssStory>): RawRssStory {
 }
 
 describe('Australian Geographical Filtering & RSS Prioritisation', () => {
+  const originalFetch = global.fetch
+
   beforeEach(() => {
+    global.fetch = originalFetch
     vi.restoreAllMocks()
   })
 
@@ -338,6 +343,129 @@ describe('Australian Geographical Filtering & RSS Prioritisation', () => {
       expect(parsed.filteringLogs).toHaveLength(2)
       expect(parsed.warnings).toHaveLength(1)
       expect(parsed.errors).toHaveLength(0)
+    })
+  })
+
+  describe('Regression Tests: Malformed AI Responses, Undefined .map(), & Per-Story Isolation', () => {
+    it('buildLexicalBody safely handles malformed table rows without throwing undefined .map()', () => {
+      const lexical = buildLexicalBody([
+        {
+          heading: 'Market Comparison',
+          paragraphs: ['Summary paragraph in Melbourne.'],
+          table: {
+            rows: [
+              { cells: ['Metric', 'Value'], isHeader: true },
+              { cells: undefined as any }, // previously caused "Cannot read properties of undefined (reading 'map')"
+              ['Median', '$950,000'] as any,
+            ],
+          },
+        },
+      ])
+      expect(lexical.root.children.length).toBeGreaterThanOrEqual(2)
+    })
+
+    it('generateArticleWithClaude rejects missing/non-array sections or paragraphs instead of crashing', async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          content: [
+            {
+              text: JSON.stringify({
+                headline: 'Sydney Market Update',
+                summary: 'Short summary',
+                seoDescription: 'Short SEO',
+                sectionSlug: 'market',
+                // sections intentionally missing
+              }),
+            },
+          ],
+          usage: { input_tokens: 100, output_tokens: 50 },
+        }),
+      })
+      global.fetch = fetchMock
+
+      const story = makeStory({
+        title: 'Sydney market update',
+        contentSnippet: 'Sydney auction results across NSW.',
+      })
+
+      const res = await generateArticleWithClaude(
+        story,
+        [{ id: 3, name: 'Market', slug: 'market' }],
+        { apiKey: 'test-key', useMock: false },
+      )
+      expect(res.success).toBe(false)
+      expect(res.error).toContain('missing or empty sections array')
+    })
+
+    it('orchestrator isolates individual story failures and continues processing next eligible story', async () => {
+      const twoAuStoriesRss = `
+        <rss version="2.0">
+          <channel>
+            <title>Australian Property Wire</title>
+            <item>
+              <title>Sydney First Story That Throws During Processing</title>
+              <link>https://www.realestate.com.au/news/sydney-first-fail</link>
+              <description>Sydney NSW housing update.</description>
+              <pubDate>Wed, 09 Dec 2026 06:00:00 +1100</pubDate>
+            </item>
+            <item>
+              <title>Melbourne Second Story That Succeeds Cleanly</title>
+              <link>https://www.realestate.com.au/news/melbourne-second-pass</link>
+              <description>Melbourne Victoria housing update.</description>
+              <pubDate>Wed, 09 Dec 2026 06:15:00 +1100</pubDate>
+            </item>
+          </channel>
+        </rss>
+      `
+
+      const createdArticles: any[] = []
+      let runUpdateData: any = null
+      let createCalls = 0
+
+      const mockPayload: any = {
+        find: vi.fn(async ({ collection }: any) => {
+          if (collection === 'automation-runs') return { docs: [], totalDocs: 0 }
+          if (collection === 'sections') {
+            return {
+              docs: [{ id: 1, name: 'Design & Renovation', slug: 'design-renovation' }],
+              totalDocs: 1,
+            }
+          }
+          if (collection === 'articles') return { docs: [], totalDocs: 0 }
+          return { docs: [], totalDocs: 0 }
+        }),
+        create: vi.fn(async ({ collection, data }: any) => {
+          if (collection === 'automation-runs') return { id: 888, ...data }
+          if (collection === 'articles') {
+            createCalls += 1
+            if (createCalls === 1) {
+              throw new Error('Simulated per-story failure on first candidate')
+            }
+            const doc = { id: 200 + createdArticles.length, ...data }
+            createdArticles.push(doc)
+            return doc
+          }
+          return { id: 1, ...data }
+        }),
+        update: vi.fn(async ({ collection, data }: any) => {
+          if (collection === 'automation-runs') runUpdateData = data
+          return { id: 888, ...data }
+        }),
+      }
+
+      const report = await runClaudeAutomation(mockPayload, {
+        force: true,
+        useMock: true,
+        rssFeeds: ['data:application/rss+xml,' + encodeURIComponent(twoAuStoriesRss)],
+      })
+
+      expect(report.result).toBe('Partial')
+      expect(report.draftsCreated).toBe(1)
+      expect(createdArticles).toHaveLength(1)
+      expect(createdArticles[0].headline).toContain('Melbourne')
+      expect(runUpdateData?.errors).toContain('Simulated per-story failure')
     })
   })
 })

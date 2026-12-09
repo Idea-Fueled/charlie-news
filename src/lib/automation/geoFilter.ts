@@ -255,8 +255,13 @@ export function validateGeneratedArticleGeography(article: {
   seoDescription: string
   sections: ArticleSectionContent[]
 }): GeoValidationResult {
-  const bodyText = (article.sections || [])
-    .map((s) => `${s.heading || ''} ${(s.paragraphs || []).join(' ')}`)
+  const safeSections = Array.isArray(article.sections) ? article.sections : []
+  const bodyText = safeSections
+    .filter((s) => s && typeof s === 'object')
+    .map((s) => {
+      const paras = Array.isArray(s.paragraphs) ? s.paragraphs : []
+      return `${s.heading || ''} ${paras.join(' ')}`
+    })
     .join(' ')
   const combinedText = `${article.headline}\n${article.summary}\n${article.seoDescription}\n${bodyText}`
 

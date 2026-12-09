@@ -87,7 +87,11 @@ export function validateArticleDraft(candidate: ArticleDraftCandidate): Validati
   }
 
   // 3. Subheadings & Structure
-  const subheadings = (candidate.sections || []).filter((s) => Boolean(s.heading?.trim()))
+  const safeSections = Array.isArray(candidate.sections) ? candidate.sections : []
+  if (!Array.isArray(candidate.sections) || safeSections.length === 0) {
+    errors.push('Missing or invalid article sections array.')
+  }
+  const subheadings = safeSections.filter((s) => s && Boolean(s.heading?.trim()))
   const subheadingsCount = subheadings.length
 
   if (subheadingsCount < AUTOMATION_CONFIG.MIN_SUBHEADINGS) {
@@ -104,10 +108,13 @@ export function validateArticleDraft(candidate: ArticleDraftCandidate): Validati
 
   // 4. Word count calculation (400 - 700 words)
   let totalText = ''
-  for (const s of candidate.sections || []) {
+  for (const s of safeSections) {
+    if (!s || typeof s !== 'object') continue
     if (s.heading) totalText += ` ${s.heading}`
-    for (const p of s.paragraphs || []) {
-      totalText += ` ${p}`
+    if (Array.isArray(s.paragraphs)) {
+      for (const p of s.paragraphs) {
+        if (typeof p === 'string') totalText += ` ${p}`
+      }
     }
   }
 

@@ -92,46 +92,56 @@ function parseMarkdownTable(text: string): any {
 }
 
 function buildTableNode(table: TableData): any {
+  const safeRows = Array.isArray(table?.rows) ? table.rows : []
   return {
     type: 'table',
     version: 1,
-    children: table.rows.map((row) => ({
-      type: 'tablerow',
-      version: 1,
-      children: row.cells.map((cellText) => ({
-        type: 'tablecell',
-        version: 1,
-        headerState: row.isHeader ? 1 : 0,
-        children: [
-          {
-            type: 'paragraph',
+    children: safeRows
+      .filter((row) => row != null && (Array.isArray(row.cells) || Array.isArray(row)))
+      .map((row) => {
+        const cells = Array.isArray(row.cells) ? row.cells : (row as unknown as string[])
+        const isHeader = Boolean(row.isHeader)
+        return {
+          type: 'tablerow',
+          version: 1,
+          children: cells.map((cellText) => ({
+            type: 'tablecell',
             version: 1,
-            direction: 'ltr',
-            format: '',
-            indent: 0,
+            headerState: isHeader ? 1 : 0,
             children: [
               {
-                type: 'text',
-                text: cellText.trim(),
-                format: row.isHeader ? 1 : 0,
-                mode: 'normal',
-                style: '',
-                detail: 0,
+                type: 'paragraph',
                 version: 1,
+                direction: 'ltr',
+                format: '',
+                indent: 0,
+                children: [
+                  {
+                    type: 'text',
+                    text: String(cellText ?? '').trim(),
+                    format: isHeader ? 1 : 0,
+                    mode: 'normal',
+                    style: '',
+                    detail: 0,
+                    version: 1,
+                  },
+                ],
               },
             ],
-          },
-        ],
-      })),
-    })),
+          })),
+        }
+      }),
   }
 }
 
 export function buildLexicalBody(sections: ArticleSectionContent[]): any {
   const children: any[] = []
+  const safeSections = Array.isArray(sections) ? sections : []
 
-  for (const sec of sections) {
-    if (sec.heading && sec.heading.trim()) {
+  for (const sec of safeSections) {
+    if (!sec || typeof sec !== 'object') continue
+
+    if (typeof sec.heading === 'string' && sec.heading.trim()) {
       children.push({
         type: 'heading',
         tag: 'h2',
@@ -155,7 +165,7 @@ export function buildLexicalBody(sections: ArticleSectionContent[]): any {
 
     if (Array.isArray(sec.paragraphs)) {
       for (const p of sec.paragraphs) {
-        if (!p || !p.trim()) continue
+        if (typeof p !== 'string' || !p.trim()) continue
 
         // Check if paragraph contains markdown table
         if (isMarkdownTable(p)) {

@@ -300,7 +300,8 @@ export async function runClaudeAutomation(
       const story = selectedStories[i]
       const storyLabel = `candidate ${i + 1}/${selectedStories.length} (drafts so far: ${draftsCreated}/${AUTOMATION_CONFIG.MAX_DRAFTS_PER_RUN})`
 
-      const claudeStartTime = Date.now()
+      try {
+        const claudeStartTime = Date.now()
       const claudeRes = await generateArticleWithClaude(story, activeSections, {
         useMock: options.useMock,
         mockData: options.mockData,
@@ -476,6 +477,11 @@ export async function runClaudeAutomation(
         )
         errorLogs.push(
           `Database save error for "${generated.headline}": ${saveErr.message || String(saveErr)}`,
+        )
+      }
+      } catch (storyErr: any) {
+        errorLogs.push(
+          `Story processing error for "${story.title}": ${storyErr?.message || String(storyErr)}`,
         )
       }
     }
