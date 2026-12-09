@@ -157,7 +157,9 @@ export async function releaseRunLock(
   finalData: {
     result: 'Success' | 'Partial' | 'Failed'
     storiesChecked: number
+    storiesFiltered?: number
     draftsCreated: number
+    filteringLogs?: string
     errors?: string
     tokensUsed: number
     estimatedCost: number
@@ -171,7 +173,9 @@ export async function releaseRunLock(
         finishedAt: new Date().toISOString(),
         result: finalData.result,
         storiesChecked: finalData.storiesChecked,
+        storiesFiltered: finalData.storiesFiltered ?? 0,
         draftsCreated: finalData.draftsCreated,
+        filteringLogs: finalData.filteringLogs || null,
         errors: finalData.errors || null,
         tokensUsed: finalData.tokensUsed,
         estimatedCost: finalData.estimatedCost,

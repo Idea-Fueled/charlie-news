@@ -90,6 +90,15 @@ export const AutomationRuns: CollectionConfig = {
       },
     },
     {
+      name: 'storiesFiltered',
+      type: 'number',
+      min: 0,
+      defaultValue: 0,
+      admin: {
+        description: 'Number of stories skipped by Australian geographical relevance filtering',
+      },
+    },
+    {
       name: 'draftsCreated',
       type: 'number',
       min: 0,
@@ -99,10 +108,17 @@ export const AutomationRuns: CollectionConfig = {
       },
     },
     {
+      name: 'filteringLogs',
+      type: 'textarea',
+      admin: {
+        description: 'Detailed log of stories skipped by Australian geographical filtering',
+      },
+    },
+    {
       name: 'errors',
       type: 'textarea',
       admin: {
-        description: 'Error messages or failure logs if encountered',
+        description: 'Actual error messages or RSS feed warnings if encountered',
       },
     },
     {

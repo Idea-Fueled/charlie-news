@@ -418,11 +418,19 @@ export interface AutomationRun {
    */
   storiesChecked?: number | null;
   /**
+   * Number of stories skipped by Australian geographical relevance filtering
+   */
+  storiesFiltered?: number | null;
+  /**
    * Number of article drafts generated during this run
    */
   draftsCreated?: number | null;
   /**
-   * Error messages or failure logs if encountered
+   * Detailed log of stories skipped by Australian geographical filtering
+   */
+  filteringLogs?: string | null;
+  /**
+   * Actual error messages or RSS feed warnings if encountered
    */
   errors?: string | null;
   /**
@@ -650,7 +658,9 @@ export interface AutomationRunsSelect<T extends boolean = true> {
   finishedAt?: T;
   result?: T;
   storiesChecked?: T;
+  storiesFiltered?: T;
   draftsCreated?: T;
+  filteringLogs?: T;
   errors?: T;
   tokensUsed?: T;
   estimatedCost?: T;

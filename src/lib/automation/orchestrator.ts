@@ -493,14 +493,14 @@ export async function runClaudeAutomation(
       `[Claude Automation] Total duration: ${totalDuration}ms (result: ${runResult}, drafts: ${draftsCreated})`,
     )
 
-    const combinedRunLogs = [...errorLogs, ...skippedLogs]
-
     // 12. Finalize Run Record and Release Lock
     await releaseRunLock(payload, runId, {
       result: runResult,
       storiesChecked,
+      storiesFiltered: skippedStories.length,
       draftsCreated,
-      errors: combinedRunLogs.length > 0 ? combinedRunLogs.join('\n') : undefined,
+      filteringLogs: skippedLogs.length > 0 ? skippedLogs.join('\n') : undefined,
+      errors: errorLogs.length > 0 ? errorLogs.join('\n') : undefined,
       tokensUsed: totalTokensUsed,
       estimatedCost: totalEstimatedCost,
     })
@@ -530,7 +530,9 @@ export async function runClaudeAutomation(
     await releaseRunLock(payload, runId, {
       result: 'Failed',
       storiesChecked,
+      storiesFiltered: skippedStories.length,
       draftsCreated,
+      filteringLogs: skippedLogs.length > 0 ? skippedLogs.join('\n') : undefined,
       errors: errorLogs.join('\n'),
       tokensUsed: totalTokensUsed,
       estimatedCost: totalEstimatedCost,

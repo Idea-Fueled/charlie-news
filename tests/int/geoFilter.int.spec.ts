@@ -5,6 +5,7 @@ import {
 } from '@/lib/automation/geoFilter'
 import { getVerifiedFeedUrls, getVerifiedRssSources } from '@/config/rssSources'
 import { runClaudeAutomation } from '@/lib/automation/orchestrator'
+import { parseAutomationRunLogs } from '@/lib/automation/runLogs'
 import type { RawRssStory } from '@/lib/automation/rss'
 
 function makeStory(overrides: Partial<RawRssStory>): RawRssStory {
@@ -300,11 +301,43 @@ describe('Australian Geographical Filtering & RSS Prioritisation', () => {
       expect(createdArticles[0].status).toBe('Draft')
       expect(createdArticles[0].headline).toContain('Melbourne')
 
-      // Verify skipped stories & reasons are returned and saved in automation-runs logs
+      // Verify skipped stories & reasons are saved in dedicated filteringLogs/storiesFiltered fields (and NOT in errors)
       expect(report.skippedStories).toHaveLength(3)
-      expect(runUpdateData?.errors).toContain('London Housing Market')
-      expect(runUpdateData?.errors).toContain('5 Paint Colours')
-      expect(runUpdateData?.errors).toContain('Miami Waterfront Condos')
+      expect(runUpdateData?.storiesFiltered).toBe(3)
+      expect(runUpdateData?.errors).toBeNull()
+      expect(runUpdateData?.filteringLogs).toContain('London Housing Market')
+      expect(runUpdateData?.filteringLogs).toContain('5 Paint Colours')
+      expect(runUpdateData?.filteringLogs).toContain('Miami Waterfront Condos')
+    })
+  })
+
+  describe('Automation Run Log Parser (Dashboard Backwards Compatibility)', () => {
+    it('separates legacy geo-filter logs, RSS warnings, and actual errors from errors field', () => {
+      const legacyRun = {
+        errors:
+          'RSS source failure: Empty feed response from https://build.com.au/feed\n[Geo Filter] Skipped "London Flat" (UK): International\n[Geo Filter] Skipped "Paint Tips" (Design): Unclear\nDatabase save error for "Test": Timeout',
+      }
+      const parsed = parseAutomationRunLogs(legacyRun)
+      expect(parsed.filteredCount).toBe(2)
+      expect(parsed.filteringLogs).toHaveLength(2)
+      expect(parsed.warnings).toEqual([
+        'RSS source failure: Empty feed response from https://build.com.au/feed',
+      ])
+      expect(parsed.errors).toEqual(['Database save error for "Test": Timeout'])
+    })
+
+    it('reads dedicated storiesFiltered and filteringLogs fields for new runs', () => {
+      const newRun = {
+        storiesFiltered: 63,
+        filteringLogs:
+          '[Geo Filter] Skipped "Story A" (Source): Reason A\n[Geo Filter] Skipped "Story B" (Source): Reason B',
+        errors: 'RSS source failure: Empty feed response from https://build.com.au/feed',
+      }
+      const parsed = parseAutomationRunLogs(newRun)
+      expect(parsed.filteredCount).toBe(63)
+      expect(parsed.filteringLogs).toHaveLength(2)
+      expect(parsed.warnings).toHaveLength(1)
+      expect(parsed.errors).toHaveLength(0)
     })
   })
 })

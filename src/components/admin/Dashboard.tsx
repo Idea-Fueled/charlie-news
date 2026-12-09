@@ -3,6 +3,7 @@ import Link from 'next/link'
 import type { Payload } from 'payload'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
+import { parseAutomationRunLogs } from '@/lib/automation/runLogs'
 
 interface DashboardProps {
   payload?: Payload
@@ -315,57 +316,111 @@ export const AdminDashboard = async (props: DashboardProps) => {
 
         <div className="charlie-automation-body">
           {lastRun ? (
-            <>
-              {/* SOW Example Display text: "Last run: 10:00 am, 2 drafts created" or "Last run failed, see details" */}
-              <div className="charlie-automation-headline">
-                {lastRun.result === 'Failed' ? (
-                  <span className="charlie-text-failed">
-                    Last run failed •{' '}
-                    <Link
-                      href={`/admin/collections/automation-runs/${lastRun.id}`}
-                      className="charlie-inline-link"
-                    >
-                      see details
-                    </Link>
-                  </span>
-                ) : (
-                  <span>
-                    Last run: <strong>{formatSydneyTime(lastRun.startedAt)}</strong> ({formatSydneyDate(lastRun.startedAt)}),{' '}
-                    <strong>{lastRun.draftsCreated ?? 0} drafts created</strong>
-                  </span>
-                )}
-              </div>
+            (() => {
+              const parsedRunLogs = parseAutomationRunLogs(lastRun)
+              return (
+                <>
+                  {/* SOW Example Display text: "Last run: 10:00 am, 2 drafts created" or "Last run failed, see details" */}
+                  <div className="charlie-automation-headline">
+                    {lastRun.result === 'Failed' ? (
+                      <span className="charlie-text-failed">
+                        Last run failed •{' '}
+                        <Link
+                          href={`/admin/collections/automation-runs/${lastRun.id}`}
+                          className="charlie-inline-link"
+                        >
+                          see details
+                        </Link>
+                      </span>
+                    ) : (
+                      <span>
+                        Last run: <strong>{formatSydneyTime(lastRun.startedAt)}</strong> ({formatSydneyDate(lastRun.startedAt)}),{' '}
+                        <strong>{lastRun.draftsCreated ?? 0} drafts created</strong>
+                      </span>
+                    )}
+                  </div>
 
-              {/* Automation Run Metrics Bar */}
-              <div className="charlie-automation-metrics">
-                <div className="charlie-auto-metric-item">
-                  <span className="charlie-auto-label">Stories Checked</span>
-                  <span className="charlie-auto-val">{lastRun.storiesChecked ?? 0}</span>
-                </div>
-                <div className="charlie-auto-metric-item">
-                  <span className="charlie-auto-label">Drafts Generated</span>
-                  <span className="charlie-auto-val">{lastRun.draftsCreated ?? 0}</span>
-                </div>
-                <div className="charlie-auto-metric-item">
-                  <span className="charlie-auto-label">Tokens Used</span>
-                  <span className="charlie-auto-val">
-                    {lastRun.tokensUsed ? Number(lastRun.tokensUsed).toLocaleString() : '0'}
-                  </span>
-                </div>
-                <div className="charlie-auto-metric-item">
-                  <span className="charlie-auto-label">Estimated Cost</span>
-                  <span className="charlie-auto-val">
-                    ${Number(lastRun.estimatedCost || 0).toFixed(4)}
-                  </span>
-                </div>
-              </div>
+                  {/* Automation Run Metrics Bar */}
+                  <div className="charlie-automation-metrics">
+                    <div className="charlie-auto-metric-item">
+                      <span className="charlie-auto-label">Stories Checked</span>
+                      <span className="charlie-auto-val">{lastRun.storiesChecked ?? 0}</span>
+                    </div>
+                    <div className="charlie-auto-metric-item">
+                      <span className="charlie-auto-label">Stories Filtered</span>
+                      <span className="charlie-auto-val">{parsedRunLogs.filteredCount}</span>
+                    </div>
+                    <div className="charlie-auto-metric-item">
+                      <span className="charlie-auto-label">Drafts Generated</span>
+                      <span className="charlie-auto-val">{lastRun.draftsCreated ?? 0}</span>
+                    </div>
+                    <div className="charlie-auto-metric-item">
+                      <span className="charlie-auto-label">Tokens Used</span>
+                      <span className="charlie-auto-val">
+                        {lastRun.tokensUsed ? Number(lastRun.tokensUsed).toLocaleString() : '0'}
+                      </span>
+                    </div>
+                    <div className="charlie-auto-metric-item">
+                      <span className="charlie-auto-label">Estimated Cost</span>
+                      <span className="charlie-auto-val">
+                        ${Number(lastRun.estimatedCost || 0).toFixed(4)}
+                      </span>
+                    </div>
+                  </div>
 
-              {lastRun.errors && (
-                <div className="charlie-automation-error-callout">
-                  <strong>Run Note:</strong> {lastRun.errors}
-                </div>
-              )}
-            </>
+                  {/* Geographical Filtering Summary & Collapsible Logs (Collapsed by default) */}
+                  {parsedRunLogs.filteredCount > 0 && (
+                    <div className="charlie-filtering-section">
+                      <div className="charlie-filtering-summary-row">
+                        <span className="charlie-filtering-summary-text">
+                          {parsedRunLogs.filteredCount}{' '}
+                          {parsedRunLogs.filteredCount === 1 ? 'story' : 'stories'} skipped based on Australian relevance.
+                        </span>
+                      </div>
+
+                      {parsedRunLogs.filteringLogs.length > 0 && (
+                        <details className="charlie-filtering-details">
+                          <summary className="charlie-filtering-toggle">
+                            View Filtering Logs ({parsedRunLogs.filteringLogs.length})
+                          </summary>
+                          <div className="charlie-filtering-logs-scroll">
+                            <ul className="charlie-log-list">
+                              {parsedRunLogs.filteringLogs.map((entry, idx) => (
+                                <li key={idx}>{entry}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        </details>
+                      )}
+                    </div>
+                  )}
+
+                  {/* RSS Feed Warnings & Notices */}
+                  {parsedRunLogs.warnings.length > 0 && (
+                    <div className="charlie-automation-warning-callout">
+                      <strong>Feed Warnings:</strong>
+                      <ul className="charlie-log-list">
+                        {parsedRunLogs.warnings.map((warn, idx) => (
+                          <li key={idx}>{warn}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Actual Automation Errors */}
+                  {parsedRunLogs.errors.length > 0 && (
+                    <div className="charlie-automation-error-callout">
+                      <strong>Automation Errors:</strong>
+                      <ul className="charlie-log-list">
+                        {parsedRunLogs.errors.map((errMsg, idx) => (
+                          <li key={idx}>{errMsg}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )
+            })()
           ) : (
             <div className="charlie-automation-empty">
               <p>No automation runs recorded yet. Automation runs will record Claude ingest history and draft generation stats here.</p>
